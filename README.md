@@ -26,14 +26,6 @@ explain how a feature works, show the evidence, and build a version for your pro
 
 </div>
 
-## Android / Termux
-
-This repository includes an Android-focused Termux setup helper. See
-[the Android and ChatGPT setup guide](android/CHATGPT-ANDROID-SETUP.md) for
-installation, build commands, local MCP usage, and the limits of connecting a
-phone-local server to ChatGPT. The Termux build path is also checked by the
-[Android Termux compatibility workflow](.github/workflows/android-termux-compat.yml).
-
 ## What REA does
 
 See a feature in an app that you want in your own product? Ask your agent to
