@@ -19,7 +19,6 @@ install_client() {
     x86_64|amd64) platform="linux-amd64"; expected="$EXPECTED_AMD64_SHA" ;;
     *) fail "Arquitetura não suportada pelo instalador: $arch" ;;
   esac
-
   command -v curl >/dev/null 2>&1 || fail "Instale curl: pkg install curl"
   command -v unzip >/dev/null 2>&1 || fail "Instale unzip: pkg install unzip"
   command -v sha256sum >/dev/null 2>&1 || fail "Instale coreutils: pkg install coreutils"
@@ -49,7 +48,6 @@ init_profile() {
   read -r -p 'Cole aqui somente o Tunnel ID (tunnel_...): ' tunnel_id
   [[ "$tunnel_id" =~ ^tunnel_([a-z0-9]{32}|[a-z0-9]{4}_[a-z0-9]{32})$ ]] || fail "Tunnel ID inválido."
   "$BIN" init --sample sample_mcp_stdio_local --profile "$PROFILE" --tunnel-id "$tunnel_id" --mcp-command "node $ROOT/scripts/rea.mjs mcp"
-  "$BIN" doctor --profile "$PROFILE" --explain
   printf '\nPerfil criado. Agora execute: bash android/rea-openai-tunnel.sh run\n'
 }
 
@@ -62,6 +60,7 @@ run_tunnel() {
   export CONTROL_PLANE_API_KEY
   unset OPENAI_ADMIN_KEY
   cd "$ROOT"
+  "$BIN" doctor --profile "$PROFILE" --explain
   exec "$BIN" run --profile "$PROFILE"
 }
 
@@ -76,7 +75,7 @@ REA + OpenAI Secure MCP Tunnel (Termux)
 
   bash android/rea-openai-tunnel.sh install  Baixa e verifica o cliente oficial ARM64/AMD64
   bash android/rea-openai-tunnel.sh init     Cria o perfil local usando seu Tunnel ID
-  bash android/rea-openai-tunnel.sh run      Pede a Runtime API key sem exibi-la e inicia o túnel
+  bash android/rea-openai-tunnel.sh run      Verifica e inicia o túnel; pede a Runtime API key sem exibi-la
 
 O túnel encaminha o MCP stdio do REA por uma conexão HTTPS de saída.
 Nenhuma porta do celular é publicada. A chave Runtime é mantida somente no
