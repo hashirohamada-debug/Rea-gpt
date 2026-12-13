@@ -37,15 +37,17 @@ jobs:
             git -C /tmp/rea-upstream lfs pull
           fi
           git -C /tmp/rea-upstream rev-parse HEAD > /tmp/rea-upstream-commit
+          cp -a /tmp/rea-upstream/.github/workflows /tmp/rea-upstream-workflows
 
       - name: Copy upstream source into this repository
         run: |
           rsync -a --delete \
             --exclude='.git' \
-            --exclude='.github/workflows/import-upstream.yml' \
+            --exclude='.github/workflows/' \
             /tmp/rea-upstream/ ./
-          mkdir -p android
+          mkdir -p android upstream-reference/.github
           cp /tmp/rea-gpt-preserve/CHATGPT-ANDROID-SETUP.md android/CHATGPT-ANDROID-SETUP.md
+          cp -a /tmp/rea-upstream-workflows upstream-reference/.github/workflows
           cat >> README.md <<'EOF'
 
           ---
