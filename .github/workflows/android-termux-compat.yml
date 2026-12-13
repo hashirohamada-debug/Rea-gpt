@@ -20,6 +20,10 @@ on:
       - "npm-shrinkwrap.json"
       - "tsconfig*.json"
       - ".github/workflows/android-termux-compat.yml"
+  workflow_run:
+    workflows: ["Import complete upstream REA source"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
