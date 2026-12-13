@@ -49,7 +49,9 @@ jobs:
           cache: npm
 
       - name: Check Android helper syntax
-        run: bash -n android/rea-termux.sh
+        run: |
+          bash -n android/rea-termux.sh
+          bash -n android/rea-openai-tunnel.sh
 
       - name: Install locked dependencies
         run: npm ci
