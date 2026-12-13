@@ -50,6 +50,12 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      # The hosted CI runner has more memory than a typical Android phone.
+      # Raise the compiler heap only in this ephemeral CI checkout; keep the
+      # upstream Termux default conservative for on-device builds.
+      - name: Set CI-only TypeScript heap
+        run: sed -i 's/--max-old-space-size=3072/--max-old-space-size=5120/' package.json
+
       - name: Compile using the Termux target
         run: npm run build:termux
 
