@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/import-upstream.yml"
+  schedule:
+    - cron: "17 6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -28,6 +30,7 @@ jobs:
         run: |
           mkdir -p /tmp/rea-gpt-preserve
           cp android/CHATGPT-ANDROID-SETUP.md /tmp/rea-gpt-preserve/CHATGPT-ANDROID-SETUP.md
+          cp android/rea-termux.sh /tmp/rea-gpt-preserve/rea-termux.sh
 
       - name: Clone the complete upstream repository
         run: |
@@ -47,6 +50,7 @@ jobs:
             /tmp/rea-upstream/ ./
           mkdir -p android upstream-reference/.github
           cp /tmp/rea-gpt-preserve/CHATGPT-ANDROID-SETUP.md android/CHATGPT-ANDROID-SETUP.md
+          cp /tmp/rea-gpt-preserve/rea-termux.sh android/rea-termux.sh
           cp -a /tmp/rea-upstream-workflows upstream-reference/.github/workflows
           cat >> README.md <<'EOF'
 
