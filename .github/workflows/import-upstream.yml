@@ -21,6 +21,7 @@ jobs:
       - name: Check out this repository
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Preserve Android integration files
