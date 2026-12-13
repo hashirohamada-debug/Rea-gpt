@@ -65,3 +65,14 @@ jobs:
 
       - name: Verify CLI entrypoint
         run: node scripts/rea.mjs --help
+
+      - name: Upload Android-ready build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: rea-termux-build
+          path: |
+            dist/
+            skills/reverse-engineer-anything/
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 14
