@@ -68,3 +68,5 @@ jobs:
           fi
           git commit -m "chore: import upstream REA source"
           git push origin HEAD:main
+
+# Trigger initial upstream sync.
