@@ -1,0 +1,57 @@
+name: Android Termux compatibility
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "src/**"
+      - "scripts/**"
+      - "package.json"
+      - "npm-shrinkwrap.json"
+      - "tsconfig*.json"
+      - ".github/workflows/android-termux-compat.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - "src/**"
+      - "scripts/**"
+      - "package.json"
+      - "npm-shrinkwrap.json"
+      - "tsconfig*.json"
+      - ".github/workflows/android-termux-compat.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-termux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  termux-build-path:
+    name: Validate Termux build path
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up supported Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+
+      - name: Check Android helper syntax
+        run: bash -n android/rea-termux.sh
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Compile using the Termux target
+        run: npm run build:termux
+
+      - name: Verify CLI entrypoint
+        run: node scripts/rea.mjs --help
