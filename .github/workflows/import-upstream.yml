@@ -1,0 +1,70 @@
+name: Import complete upstream REA source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/import-upstream.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rea-upstream-import
+  cancel-in-progress: false
+
+jobs:
+  import-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Preserve Android integration files
+        run: |
+          mkdir -p /tmp/rea-gpt-preserve
+          cp android/CHATGPT-ANDROID-SETUP.md /tmp/rea-gpt-preserve/CHATGPT-ANDROID-SETUP.md
+
+      - name: Clone the complete upstream repository
+        run: |
+          git clone --depth 1 https://github.com/morluto/rea.git /tmp/rea-upstream
+          git -C /tmp/rea-upstream submodule update --init --recursive
+          if git -C /tmp/rea-upstream lfs version >/dev/null 2>&1; then
+            git -C /tmp/rea-upstream lfs pull
+          fi
+          git -C /tmp/rea-upstream rev-parse HEAD > /tmp/rea-upstream-commit
+
+      - name: Copy upstream source into this repository
+        run: |
+          rsync -a --delete \
+            --exclude='.git' \
+            --exclude='.github/workflows/import-upstream.yml' \
+            /tmp/rea-upstream/ ./
+          mkdir -p android
+          cp /tmp/rea-gpt-preserve/CHATGPT-ANDROID-SETUP.md android/CHATGPT-ANDROID-SETUP.md
+          cat >> README.md <<'EOF'
+
+          ---
+
+          ## Android / ChatGPT adaptation
+
+          This repository tracks the upstream REA source and adds an Android/Termux integration guide.
+          See [Android setup and limitations](android/CHATGPT-ANDROID-SETUP.md).
+          The upstream import commit is recorded in `.rea-gpt-upstream.json`.
+          EOF
+          printf '{\n  "upstream": "https://github.com/morluto/rea",\n  "commit": "%s"\n}\n' "$(cat /tmp/rea-upstream-commit)" > .rea-gpt-upstream.json
+
+      - name: Commit and push the complete source copy
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Repository already matches the selected upstream snapshot."
+            exit 0
+          fi
+          git commit -m "chore: import upstream REA source"
+          git push origin HEAD:main
