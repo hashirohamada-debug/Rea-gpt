@@ -53,7 +53,7 @@ The MCP command above starts a local stdio server. It is useful to verify the RE
 
 A local stdio MCP process on Android is not directly reachable by the ChatGPT mobile app. A real ChatGPT connection requires a supported remote MCP endpoint, reachable over HTTPS, with authentication and an appropriate deployment/hosting arrangement. Do not expose an unauthenticated REA server to the public internet.
 
-Until that bridge is deployed and tested, use this repository as the source workspace and run REA locally in Termux. The assistant can inspect and modify repository files through the connected GitHub integration, but cannot execute Termux commands on the phone from this chat.
+Until that bridge is deployed and tested, use this repository as the source workspace and run REA locally in Termux. The included `mcp-http` helper binds only to `127.0.0.1`; it is intentionally not a public endpoint and cannot be reached by ChatGPT's cloud service from the phone. The assistant can inspect and modify repository files through the connected GitHub integration, but cannot execute Termux commands on the phone from this chat.
 
 ## First validation checklist
 
