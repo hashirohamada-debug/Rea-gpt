@@ -19,12 +19,13 @@ function dismissSuggestion() {
 }
 
 function rememberLanguage(code) {
-  dismissSuggestion();
+  const focused = dismissSuggestion();
   try {
     localStorage.setItem(LANGUAGE_CHOICE, code);
   } catch {
     // Without storage the choice lasts for this page only.
   }
+  return focused;
 }
 
 function followLanguage(link) {
@@ -33,7 +34,8 @@ function followLanguage(link) {
     const target = new URL(link.href);
     target.hash = window.location.hash;
     link.href = target.href;
-    rememberLanguage(link.dataset.language);
+    if (rememberLanguage(link.dataset.language) && event.detail === 0)
+      restorePickerFocus();
   };
   link.addEventListener("click", choose);
   link.addEventListener("auxclick", (event) => {
@@ -51,7 +53,7 @@ if (picker !== null) {
     if (!picker.contains(event.target)) picker.open = false;
   });
   picker.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
+    if (!event.defaultPrevented && event.key === "Escape") {
       picker.open = false;
       picker.querySelector("summary").focus();
     }
@@ -106,7 +108,7 @@ function offerLanguage(link, current) {
   if (link.dataset.dismiss === undefined) dismiss.lang = "en";
   dismiss.addEventListener("click", (event) => {
     rememberLanguage(current);
-    if (event.detail === 0) picker.querySelector("summary")?.focus();
+    if (event.detail === 0) restorePickerFocus();
   });
   notice.append(offer, dismiss);
   document.body.append(notice);
@@ -147,6 +149,15 @@ function suggestLanguage() {
     if (link === undefined) continue;
     if (link === current) return;
     offerLanguage(link, current.dataset.language);
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      try {
+        if (storage.getItem(LANGUAGE_CHOICE) === null) return;
+      } catch {
+        return;
+      }
+      if (dismissSuggestion()) restorePickerFocus();
+    });
     window.addEventListener("storage", (event) => {
       if (
         event.storageArea === storage &&
@@ -154,10 +165,14 @@ function suggestLanguage() {
         event.newValue !== null &&
         dismissSuggestion()
       )
-        picker.querySelector("summary")?.focus();
+        restorePickerFocus();
     });
     return;
   }
+}
+
+function restorePickerFocus() {
+  picker.querySelector("summary")?.focus({ preventScroll: true });
 }
 
 suggestLanguage();

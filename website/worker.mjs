@@ -82,7 +82,7 @@ function prefersMarkdown(accept) {
   return markdown > 0 && markdown > quality(["text/html", "text/*", "*/*"]);
 }
 
-function advertiseMarkdown(response, path) {
+function varyOnAccept(response) {
   const vary = new Set(
     (response.headers.get("Vary") ?? "")
       .split(",")
@@ -92,11 +92,15 @@ function advertiseMarkdown(response, path) {
   if (![...vary].some((s) => s.toLowerCase() === "accept" || s === "*"))
     vary.add("Accept");
   response.headers.set("Vary", [...vary].join(", "));
+  return response;
+}
+
+function advertiseMarkdown(response, path) {
   response.headers.append(
     "Link",
     `<${path}>; rel="alternate"; type="text/markdown"`,
   );
-  return response;
+  return varyOnAccept(response);
 }
 
 async function discard(response) {
@@ -138,11 +142,20 @@ async function lookupMarkdown(env, markdown, request, useMarkdown) {
       ? await fetchSidecar(env, new Request(markdown, { method: "HEAD" }))
       : candidate;
   if (metadata !== candidate) await discard(metadata);
-  if (!metadata?.ok || mediaType(metadata) === "text/html") {
+  if (
+    !metadata?.ok ||
+    [204, 205].includes(metadata.status) ||
+    mediaType(metadata) === "text/html"
+  ) {
     await discard(candidate);
-    return null;
+    return {
+      unavailable:
+        !metadata ||
+        [408, 429].includes(metadata.status) ||
+        metadata.status >= 500,
+    };
   }
-  return candidate;
+  return { candidate };
 }
 
 export default {
@@ -167,22 +180,29 @@ export default {
     }
     const original = await env.ASSETS.fetch(probe);
     const url = new URL(request.url);
+    const page = url.pathname.endsWith("/") || url.pathname.endsWith(".html");
+    if (page && multipartRanges(original) && !probeChanged)
+      return varyOnAccept(new Response(original.body, original));
     const originalType = mediaType(original);
     const isHtml =
       originalType === "text/html" ||
       (originalType === undefined && original.status === 304);
-    if (
-      ![200, 206, 304].includes(original.status) ||
-      !isHtml ||
-      (!url.pathname.endsWith("/") && !url.pathname.endsWith(".html"))
-    )
+    if (!page || ![200, 206, 304].includes(original.status) || !isHtml)
       return htmlFallback(original, request, probeChanged, env);
     const markdown = new URL(url);
     markdown.pathname = url.pathname.endsWith("/")
       ? `${url.pathname}index.md`
       : url.pathname.slice(0, -5) + ".md";
-    const candidate = await lookupMarkdown(env, markdown, request, useMarkdown);
-    if (!candidate) return htmlFallback(original, request, probeChanged, env);
+    const { candidate, unavailable } = await lookupMarkdown(
+      env,
+      markdown,
+      request,
+      useMarkdown,
+    );
+    if (!candidate) {
+      const html = await htmlFallback(original, request, probeChanged, env);
+      return unavailable ? varyOnAccept(new Response(html.body, html)) : html;
+    }
     const response = new Response(
       useMarkdown ? candidate.body : original.body,
       useMarkdown ? candidate : original,
