@@ -111,6 +111,17 @@ and unclassified segments.
 every byte through the checksum. Both are facts, not admission rules: a
 mismatch is reported with a limitation and the segments stay readable.
 
+Check `appended_sha256.status` before relying on `computed`. For example,
+an ESP32-family image with one four-byte segment has its checksum at offset 47.
+If the header declares an appended digest and the capture ends after
+48 bytes, REA can compute the digest over those bytes. The checksum can be
+`valid` while the digest is `unavailable`, with `stored: null`, `image_end: null`
+and `unknown` coverage. A capture with just six more digest bytes gives the
+same result. All 32 stored bytes are needed for comparison.
+
+If the header instead declares no digest, the image can be complete at
+48 bytes. The digest status is `not-appended` and `image_end` is 48.
+
 **Descriptors.** Both descriptors begin segment 0: ESP-IDF's bootloader reads
 the app descriptor there, and esptool places the bootloader descriptor there.
 Strings stop at the first NUL and are omitted, with a limitation, when they
@@ -245,12 +256,21 @@ erased flash. Every other byte is in `undescribed_trailing`.
 | Segment data or a segment header beyond the end of the file            | Truncation limitation; checksum and SHA-256 `unavailable`; coverage `unknown`                              |
 | File ends before the checksum or the appended digest                   | That status is `unavailable`, with a limitation; coverage `unknown`, since a signature sector could follow |
 | Checksum or SHA-256 mismatch                                           | `invalid`, with a limitation; coverage is unchanged                                                        |
-| Erased flash after the image that runs past the three slots            | Described; no limitation                                                                                   |
+| Erased flash through at least the end of the third slot                | Described; no limitation                                                                                   |
 | Erased flash that ends before the three slots are complete             | Limitation; coverage `unknown`, since a signed image cut there would have lost its sector                  |
 | A signature sector the file cuts short                                 | Limitation; coverage `unknown`                                                                             |
 | Any other bytes after the image                                        | Ranges in `undescribed_trailing`, a limitation, and coverage `unknown`                                     |
 | Segment length that is not a multiple of 4                             | Limitation: ESP-IDF rejects such an image                                                                  |
 | Segment of 16 MiB or more, except on chips with 32-bit cache addresses | Limitation: ESP-IDF rejects such an image                                                                  |
+
+An empty `undescribed_trailing` list can accompany `unknown` coverage.
+For example, take an 80-byte ESP32-family image with `image_end: 80`.
+The image alone has `complete` coverage. Adding erased bytes through a
+file length of 4096 or 7743 bytes leaves the list empty but changes
+coverage to `unknown`. The three 1216-byte slots start at offset 4096.
+A capture of exactly 7744 bytes (4096 + 3 × 1216) filled with `0xFF`
+after the image covers all three and restores `complete` coverage.
+The remaining sector padding is unnecessary for this check.
 
 ESP32-S3, ESP32-P4, ESP32-C5, ESP32-C61, ESP32-H4 and ESP32-S31 map flash
 through 32-bit cache addresses (`SOC_SPI_MEM_SUPPORT_CACHE_32BIT_ADDR_MAP`), so
