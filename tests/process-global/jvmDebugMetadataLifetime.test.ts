@@ -5,6 +5,7 @@ import {
   ZipWriter,
 } from "@zip.js/zip.js";
 import { rename, writeFile } from "node:fs/promises";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { JvmDebugMetadataService } from "../../src/application/java/JvmDebugMetadataService.js";
 import { primaryAnalysisError } from "../../src/domain/analysisErrorBase.js";
@@ -16,8 +17,9 @@ import { jvmDebugClass } from "../fixtures/jvmDebugClass.js";
 import { createDeferred } from "../fixtures/binarySession.js";
 import { createTestTempFile } from "../fixtures/temporaryDirectory.js";
 import { awaitAcknowledgement } from "../fixtures/lifecycleAcknowledgement.js";
+import { phaseGate } from "../support/lifecycleHarness.js";
 
-const fixture = async () => {
+const fixture = async (environment: NodeJS.ProcessEnv = {}) => {
   const writer = new ZipWriter(new Uint8ArrayWriter());
   await writer.add(
     "META-INF/MANIFEST.MF",
@@ -33,7 +35,7 @@ const fixture = async () => {
     "example.jar",
     bytes,
   );
-  const service = new JvmDebugMetadataService();
+  const service = new JvmDebugMetadataService(environment);
   onTestFinished(async () => {
     vi.restoreAllMocks();
     await service.close();
@@ -116,6 +118,89 @@ it("retains both failed JAR owners and retries them before the next read", async
   });
   expect(archiveClose).toHaveBeenCalledTimes(3);
   expect(fileClose).toHaveBeenCalledTimes(3);
+});
+
+it("cancels a JVM inspection waiting for a retained JAR reader to close", async () => {
+  const { service, input, identity } = await fixture();
+  const retry = phaseGate();
+  const close = ZipArtifactReader.prototype.close;
+  const archiveClose = vi
+    .spyOn(ZipArtifactReader.prototype, "close")
+    .mockRejectedValueOnce(new Error("reader close failed"))
+    .mockImplementationOnce(async function (this: ZipArtifactReader) {
+      await retry.hold();
+      await close.call(this);
+    });
+  const open = vi.spyOn(stableRoot, "openRootArtifact");
+
+  const first = await service.inspect(input);
+  if (first.ok) throw new Error("JAR cleanup failure published success");
+  expect(first.error.cleanupResources).toEqual([
+    expect.stringContaining("JAR reader"),
+  ]);
+  const controller = new AbortController();
+  const waiting = service.inspect(input, { signal: controller.signal });
+  try {
+    await retry.reached(waiting, "retained JAR reader close retry");
+    const reason = new Error("cancel while waiting for earlier JAR cleanup");
+    controller.abort(reason);
+    const outcome = await Promise.race([
+      waiting,
+      nextTurn("waiting for earlier JAR cleanup" as const),
+    ]);
+    if (typeof outcome === "string") throw new Error(outcome);
+    if (outcome.ok)
+      throw new Error("Cancelled JAR inspection published success");
+    expect(outcome.error).toMatchObject({
+      _tag: "AnalysisCancelledError",
+      cause: reason,
+    });
+    expect(outcome.error.partialObservation).toBeUndefined();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(archiveClose.mock.contexts[1]).toBe(archiveClose.mock.contexts[0]);
+    expect(first.error.cleanupIncomplete).toBe(true);
+  } finally {
+    retry.release();
+    await waiting;
+  }
+
+  const next = await service.inspect(input);
+  if (!next.ok) throw next.error;
+  expect(next.value.normalized_result).toMatchObject({
+    artifact: identity.artifact,
+    selected_entry: identity.selected_entry,
+  });
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(archiveClose).toHaveBeenCalledTimes(3);
+  expect(first.error.cleanupIncomplete).toBe(false);
+});
+
+it("keeps the member limit primary while a failed JAR close remains owned", async () => {
+  const environment = { REA_ARTIFACT_MEMBER_COUNT: "1" };
+  const { service, input, identity } = await fixture(environment);
+  const archiveClose = vi
+    .spyOn(ZipArtifactReader.prototype, "close")
+    .mockRejectedValueOnce(new Error("reader close failed"));
+  const result = await service.inspect(input);
+  if (result.ok) throw new Error("The restricted JAR directory was admitted");
+  expect(primaryAnalysisError(result.error)).toMatchObject({
+    _tag: "AnalysisResourceConstraintError",
+    limit: { setting: "artifact.member_count", effective_value: 1 },
+  });
+  expect(result.error.cleanupIncomplete).toBe(true);
+  expect(result.error.cleanupResources).toEqual([
+    expect.stringContaining("JAR reader"),
+  ]);
+  expect(archiveClose).toHaveBeenCalledTimes(1);
+
+  environment.REA_ARTIFACT_MEMBER_COUNT = "3";
+  const next = await service.inspect(input);
+  if (!next.ok) throw next.error;
+  expect(next.value.normalized_result).toMatchObject({
+    selected_entry: identity.selected_entry,
+  });
+  expect(archiveClose).toHaveBeenCalledTimes(3);
+  expect(result.error.cleanupIncomplete).toBe(false);
 });
 
 it("keeps missing-member diagnostics when releasing the JAR reader also fails", async () => {
