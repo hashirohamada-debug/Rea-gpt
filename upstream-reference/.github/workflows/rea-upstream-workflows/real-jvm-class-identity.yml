@@ -70,7 +70,10 @@ jobs:
             !/assets/rea-plugin.png
             !/licenses/
             !/scripts/*website*.py
-            !/scripts/verify/advertised-schemas/
+            !/scripts/*/
+            /scripts/lib/
+            !/scripts/verify-*.mjs
+            /scripts/verify/jvm/
             !/src/**/*.test.ts
             !/tests/*/
             /tests/support/

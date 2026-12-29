@@ -26,6 +26,7 @@ import {
   CI_TEST_DOCS,
   LANE_PATHS,
   PLATFORM_GATE_INPUTS,
+  SQLITE_TEST_INPUTS,
   TEST_OWNERS,
   TEST_REFERENCES,
 } from "./scopes.mjs";
@@ -136,14 +137,20 @@ const DOCS_CHECK_SCRIPTS = [
   "test:local",
   "verify:docs:routes",
 ];
+const isLiteralPath = (path) =>
+  /^[\w.-]+(?:\/[\w.-]+)*$/u.test(path) &&
+  !/(?:^|\/)\.{1,2}(?:\/|$)/u.test(path);
+
 const literalTopDirectory = (path) =>
   path.includes("..") ? undefined : /^[a-z0-9_-]+\//u.exec(path)?.[0];
 
 const matchesAny = (file, patterns) => {
+  const literal = isLiteralPath(file);
   const directory = literalTopDirectory(file);
   return patterns.some((pattern) => {
     const required = literalTopDirectory(pattern);
     if (directory && required && directory !== required) return false;
+    if (literal && isLiteralPath(pattern)) return file === pattern;
     return matchesGlob(file, pattern);
   });
 };
@@ -524,17 +531,6 @@ export function planChanges(request, repository) {
     }
     if (base) {
       files = repository.changedFiles(base, head);
-      if (
-        fastPullRequest &&
-        request.workflowMerge &&
-        files.includes(CI_WORKFLOW)
-      )
-        workflowStepsOnly = verifiedWorkflowSteps(
-          repository,
-          request,
-          base,
-          files,
-        );
       commentsOnly =
         event === "pull_request" &&
         request.commentMerge &&
@@ -559,6 +555,16 @@ export function planChanges(request, repository) {
                 isTestFileExcludedFromBuild(path)),
           );
         for (const file of files) classifyFile(file, base, head, routingOnly);
+        if (
+          fastPullRequest &&
+          request.workflowMerge &&
+          files.includes(CI_WORKFLOW)
+        )
+          workflowStepsOnly = verifiedWorkflowSteps(repository, request, {
+            base,
+            files,
+            packageChecks: selected.package,
+          });
       }
     }
     if (event === "schedule") selected.code = true;
@@ -635,6 +641,8 @@ export function planChanges(request, repository) {
     fastPullRequest && appleCandidates.length <= SELECTION_CAP
       ? appleCandidates
       : [];
+  const selectApplePackagedTests =
+    selected.apple && selectedTestInputsOnly && !selectedTestsOnly;
   const gatedSelection =
     appleTestFiles.length > 0 && testSelection.mode === "selected";
   const ghidraTestGate =
@@ -665,6 +673,9 @@ export function planChanges(request, repository) {
       : [];
   return {
     ...selected,
+    sqlite: selectedTestsOnly
+      ? files.some((path) => matchesAny(path, SQLITE_TEST_INPUTS))
+      : selected.sqlite,
     tier,
     matrix,
     files,
@@ -679,12 +690,12 @@ export function planChanges(request, repository) {
         files.every(isTestFileExcludedFromBuild)
       ),
     appleTestFiles,
+    selectApplePackagedTests,
     appleSuites:
       (selected.apple && selectedTestsOnly) ||
       (gatedSelection && nixChecks.length > 0)
         ? ["selected"]
-        : ghidraTestGate ||
-            (selectedTestInputsOnly && appleTestFiles.length > 0)
+        : ghidraTestGate || selectApplePackagedTests
           ? ["tests"]
           : ["tests", "formats"],
     windowsTestFiles,
